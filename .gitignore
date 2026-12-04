@@ -221,3 +221,35 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Virtual environments
+.venv/
+venv/
+
+# Python-generated files
+__pycache__/
+*.py[cod]
+
+# macOS-generated files
+.DS_Store
+
+# Local editor configuration
+.vscode/
+
+# Raw and processed datasets
+data/raw/*
+data/processed/*
+
+# Keep dataset directories
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Application packaging
+build/
+dist/
+*.spec
+
+# Test-generated files
+.coverage
+htmlcov/
+.pytest_cache/
