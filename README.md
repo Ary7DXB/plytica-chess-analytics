@@ -167,9 +167,9 @@ Large raw and processed datasets are excluded from the GitHub repository.
 
 ## Development Progress
 
-- [ ] Complete shared project foundation
-- [ ] Implement data preprocessing
-- [ ] Implement opening popularity analysis
+- [x] Complete shared project foundation
+- [x] Implement core data preprocessing
+- [x] Implement core opening popularity analysis
 - [ ] Implement most improved players analysis
 - [ ] Implement both player similarity metrics
 - [ ] Complete the command-line interface
