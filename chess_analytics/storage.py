@@ -175,8 +175,15 @@ def _validate_table(table) -> None:
     for name in TEXT_COLUMNS:
         values = pc.utf8_trim_whitespace(table[name])
 
+        # The following validation checks for missing or unknown text values.
+
         if pc.any(pc.is_in(values, value_set=pa.array(["", "?", "-"]))).as_py():
             raise ValueError(f"Invalid text in {name}.")
+
+        # The following validation checks for surrounding whitespace.
+        
+        if pc.any(pc.not_equal(table[name], values)).as_py():
+            raise ValueError(f"Unexpected whitespace in {name}.")
 
     # Check whether all games belong to the supported time controls.
 
