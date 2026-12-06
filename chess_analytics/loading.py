@@ -182,6 +182,10 @@ def read_headers(path: str | Path) -> Iterator[dict[str, str]]:
                     if headers is None:
                         break
 
+                    # The following validation rejects unrecognisable game records.
+                    if not headers:
+                        raise ValueError("No PGN headers found in the game record.")
+
                     # Yield the current game's metadata as a dictionary.
 
                     yield dict(headers)

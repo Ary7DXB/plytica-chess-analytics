@@ -143,6 +143,33 @@ class PreprocessingTests(unittest.TestCase):
         self.assertEqual(self.output.read_bytes(), b"old output")
         self.assertEqual(set(self.root.iterdir()), {self.raw, self.output})
 
+    # The following test checks compressed input with invalid text encoding.
+
+    def test_invalid_utf8(self):
+
+        """Reject compressed data containing invalid UTF-8 text."""
+
+        self._compress(b"\xff\xfe\x80")
+
+        with self.assertRaisesRegex(ValueError, "Invalid compressed PGN"):
+            preprocess_dataset(self.raw, self.output)
+
+        self.assertFalse(self.output.exists())
+
+    # The following test checks compressed input without PGN headers.
+
+    def test_non_pgn_text(self):
+
+        """Reject unrelated text and preserve an existing output file."""
+
+        self._compress(b"This is not a chess dataset.\n")
+        self.output.write_bytes(b"old output")
+
+        with self.assertRaisesRegex(ValueError, "No PGN headers"):
+            preprocess_dataset(self.raw, self.output)
+
+        self.assertEqual(self.output.read_bytes(), b"old output")
+
     # The following test verifies multiple compressed frames.
 
     def test_concatenated_frames(self):
