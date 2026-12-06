@@ -84,13 +84,14 @@ class PreprocessingResult:
 
     """
     Stores the outcome of a successful preprocessing operation,
-    including the game counts, rejection details and output path.
+    including the game counts, a bounded sample of rejection
+    details and the output path.
 
     :param total: Total number of games processed.
     :param accepted: Number of games accepted.
     :param excluded: Number of games with unsupported time controls.
-    :param rejected: Number of games rejected due to invalid metadata.
-    :param rejections: Tuple containing the rejected game records.
+    :param rejected: Total number of games rejected due to invalid metadata.
+    :param rejections: Tuple containing a bounded sample of rejected game records.
     :param output_path: Path of the generated Parquet file.
     """
 
@@ -101,7 +102,7 @@ class PreprocessingResult:
     excluded: int
     rejected: int
 
-    # Store the details of all rejected games.
+    # Store a bounded sample of rejection details.
 
     rejections: tuple[RejectedGame, ...]
 

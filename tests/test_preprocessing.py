@@ -36,6 +36,52 @@ class PipelineUnitTests(unittest.TestCase):
         self.assertIn("WhiteElo", result.rejections[0].reason)
         self.assertEqual(accepted, [parse_game(headers)])
 
+    # The following test verifies bounded rejection storage.
+
+    def test_rejection_detail_limit(self):
+
+        """Verify accurate rejection counts with limited details."""
+
+        headers = valid_headers()
+        invalid = {**headers, "WhiteElo": "?"}
+
+        records = [
+            invalid,
+            headers,
+            invalid,
+            {**headers, "TimeControl": "1500+0"},
+            invalid
+        ]
+
+        accepted = []
+
+        # The following simulates a rejection detail limit of two.
+
+        with patch("chess_analytics.preprocessing.MAX_REJECTION_DETAILS", 2), \
+             patch("chess_analytics.preprocessing.read_headers", return_value=iter(records)), \
+             patch("chess_analytics.preprocessing.save_games",
+                   side_effect=lambda games, path: accepted.extend(games)):
+
+            result = preprocess_dataset("raw.zst", "out.parquet")
+
+        # The following verifies the complete preprocessing counts.
+
+        self.assertEqual(
+            (result.total, result.accepted, result.excluded, result.rejected),
+            (5, 1, 1, 3)
+        )
+
+        # The following verifies the retained rejection details.
+
+        self.assertEqual(len(result.rejections), 2)
+
+        self.assertEqual(
+            [r.game_number for r in result.rejections],
+            [1, 3]
+        )
+
+        self.assertEqual(accepted, [parse_game(headers)])
+
     # The following test prevents accidental destruction of source data.
 
     def test_same_path(self):

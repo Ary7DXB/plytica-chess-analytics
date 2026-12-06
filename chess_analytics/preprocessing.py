@@ -11,12 +11,16 @@ from .models import Game, PreprocessingResult, RejectedGame
 from .storage import save_games
 from .validation import parse_game
 
+# The following constant limits the retained rejection details.
+
+MAX_REJECTION_DETAILS = 100
+
 
 # The following function coordinates a complete preprocessing run.
 
 def preprocess_dataset(raw_path: str | Path, output_path: str | Path) -> PreprocessingResult:
 
-    """Stream, validate and save games, retaining counts and rejection reasons.
+    """Stream, validate and save games, retaining counts and a bounded sample of rejection reasons.
 
     :param raw_path: Compressed PGN input file.
     :param output_path: Destination Parquet file.
@@ -32,9 +36,9 @@ def preprocess_dataset(raw_path: str | Path, output_path: str | Path) -> Preproc
 
     # Initialise the counters used to record the preprocessing statistics.
 
-    accepted = excluded = total = 0
+    accepted = excluded = rejected = total = 0
 
-    # Initialise a list to store rejected games and their rejection reasons.
+    # Initialise a list to store a bounded sample of rejected games and their rejection reasons.
 
     rejections = []
 
@@ -50,7 +54,7 @@ def preprocess_dataset(raw_path: str | Path, output_path: str | Path) -> Preproc
 
         # Allow the generator to update the counters in the enclosing function.
 
-        nonlocal accepted, excluded, total
+        nonlocal accepted, excluded, rejected, total
 
         # Read each game's metadata in source order, starting from game number one.
 
@@ -68,7 +72,16 @@ def preprocess_dataset(raw_path: str | Path, output_path: str | Path) -> Preproc
             # Record invalid games and continue processing the remaining dataset.
 
             except ValueError as exc:
-                rejections.append(RejectedGame(number, str(exc)))
+
+                # Increment the total number of rejected games.
+
+                rejected += 1
+
+                # Retain rejection details only while the specified limit has not been reached.
+
+                if len(rejections) < MAX_REJECTION_DETAILS:
+                    rejections.append(RejectedGame(number, str(exc)))
+
                 continue
 
             # Count valid games that belong to unsupported time controls.
@@ -84,8 +97,10 @@ def preprocess_dataset(raw_path: str | Path, output_path: str | Path) -> Preproc
 
 
     # Storage only replaces the output when the generator finishes successfully.
+
     save_games(accepted_games(), output_path)
 
-    # Return the preprocessing statistics, rejection details and output path.
-    return PreprocessingResult(total, accepted, excluded, len(rejections),
+    # Return the preprocessing statistics, retained rejection details and output path.
+
+    return PreprocessingResult(total, accepted, excluded, rejected,
                                tuple(rejections), Path(output_path))
