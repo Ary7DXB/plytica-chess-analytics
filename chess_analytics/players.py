@@ -4,6 +4,8 @@ chess players independently of the user interface.
 """
 
 import pandas as pd
+from .models import PlayerImprovement
+from .validation import TIME_CONTROLS
 
 
 # The following function identifies all unique players in the dataset.
@@ -94,3 +96,83 @@ def player_appearances(games: pd.DataFrame) -> pd.DataFrame:
     # Combine both player colours into a single table.
 
     return pd.concat(frames, ignore_index=True)
+
+# The following function identifies the ten most improved players.
+
+def most_improved_players(games: pd.DataFrame,
+                          time_control: str) -> tuple[PlayerImprovement, ...]:
+
+    """
+    Identifies the ten players with the greatest rating improvement
+    within the specified time control.
+
+    :param games: Validated processed game table.
+    :param time_control: Selected time control.
+    :return: Tuple of player improvement results in descending order.
+    :raises ValueError: If the time control or required columns are invalid.
+    """
+
+    # The following condition checks whether the time control is supported.
+
+    if time_control not in TIME_CONTROLS:
+        raise ValueError("Time control must be bullet, blitz or rapid.")
+
+    # Check whether the required time control column exists.
+
+    if "time_control" not in games.columns:
+        raise ValueError("Game table must contain time_control.")
+
+    # The following operation selects games belonging to the specified time control.
+
+    selected = games.loc[games["time_control"].eq(time_control)]
+
+    # Create the individual player appearances from the selected games.
+
+    appearances = player_appearances(selected)
+
+    # Return an empty result if no matching games exist.
+
+    if appearances.empty:
+        return ()
+
+    # The following operation sorts the games in chronological order.
+
+    ordered = appearances.sort_values(
+        by=["timestamp", "source_order"]
+    )
+
+    # The following operation calculates the initial rating,
+    # final rating and number of games played by each player.
+
+    summary = ordered.groupby("player", as_index=False, sort=False).agg(
+        initial_rating=("pre_rating", "first"),
+        final_rating=("post_rating", "last"),
+        games_played=("player", "size")
+    )
+
+    # Calculate the overall rating improvement for each player.
+
+    summary["improvement"] = (
+        summary["final_rating"] - summary["initial_rating"]
+    )
+
+    # The following operation ranks players by their rating improvement.
+
+    ranked = summary.sort_values(
+        by=["improvement", "player"],
+        ascending=[False, True]
+    ).head(10)
+
+    # Convert the ten highest-ranked players into immutable result values.
+
+    return tuple(
+        PlayerImprovement(
+            name=str(row.player),
+            initial_rating=int(row.initial_rating),
+            final_rating=int(row.final_rating),
+            games_played=int(row.games_played),
+            improvement=int(row.improvement)
+        )
+        for row in ranked.itertuples(index=False)
+    )
+
