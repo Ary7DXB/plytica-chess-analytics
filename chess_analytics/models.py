@@ -157,3 +157,53 @@ class OpeningPopularity:
     
     count: int
     percentage: float
+
+
+# The following class represents a player improvement result.
+
+@dataclass(frozen=True)
+class PlayerImprovement:
+
+    """
+    Stores the rating improvement and number of games played
+    by a player within a selected time control.
+
+    :param name: Name of the chess player.
+    :param initial_rating: Rating before the player's first game.
+    :param final_rating: Rating after the player's last game.
+    :param games_played: Number of games played.
+    :param improvement: Difference between the final and initial ratings.
+    """
+
+    # The following attribute stores the name of the player.
+
+    name: str
+
+    # The following attributes store the initial and final ratings.
+
+    initial_rating: int
+    final_rating: int
+
+    # The following attributes store the game count and rating improvement.
+
+    games_played: int
+    improvement: int
+
+
+# The following class represents a player similarity result.
+
+@dataclass(frozen=True)
+class SimilarityResult:
+
+    """
+    Stores the name of a player and their calculated distance
+    from the selected player.
+
+    :param name: Name of the compared player.
+    :param distance: Calculated similarity distance.
+    """
+
+    # The following attributes store the player name and similarity distance.
+
+    name: str
+    distance: float
