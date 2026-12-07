@@ -19,6 +19,9 @@ from chess_analytics.similarity import (
     black_opening_distances
 )
 
+from chess_analytics.models import SimilarityResult
+from chess_analytics.similarity import most_similar
+
 # The following class verifies time-format similarity.
 
 class TimeFormatSimilarityTests(unittest.TestCase):
@@ -489,4 +492,276 @@ class BlackOpeningSimilarityTests(unittest.TestCase):
         # The following assertion verifies that the source remains unchanged.
 
         assert_frame_equal(self.games, original)
+
+
+# The following class verifies the reusable similarity ranking function.
+
+class SimilarityRankingTests(unittest.TestCase):
+
+    """Verifies ranking, metric modularity and result validation."""
+
+    # The following method prepares the games used for ranking tests.
+
+    def setUp(self):
+
+        """Prepares games containing different player preferences."""
+
+        self.games = pd.DataFrame({
+            "white_player": ["Alice", "Cara", "Bob", "Alice", "Dan"],
+            "black_player": ["Bob", "Alice", "Cara", "Dan", "Alice"],
+            "time_control": ["bullet", "blitz", "rapid", "bullet", "blitz"],
+            "opening": [
+                "Sicilian Defense",
+                "Sicilian Defense",
+                "French Defense",
+                "Sicilian Defense",
+                "French Defense"
+            ]
+        })
+
+    # The following test verifies ranking using the time-format metric.
+
+    def test_time_format_ranking(self):
+
+        """
+        Verifies that players are ranked by Euclidean distance
+        and that the selected player is excluded.
+        """
+
+        result = most_similar(
+            self.games, "Alice", time_format_distances
+        )
+
+        # The following assertion verifies the player ranking.
+
+        self.assertEqual(
+            tuple(player.name for player in result),
+            ("Dan", "Bob", "Cara")
+        )
+
+        # Verify the independently calculated distances.
+
+        self.assertAlmostEqual(result[0].distance, 0.0)
+        self.assertAlmostEqual(result[1].distance, math.sqrt(5000))
+        self.assertAlmostEqual(result[2].distance, math.sqrt(5000))
+
+    # The following test verifies ranking using the Black-opening metric.
+
+    def test_black_opening_ranking(self):
+
+        """
+        Verifies that the same ranking function supports
+        Black-opening similarity without modification.
+        """
+
+        result = most_similar(
+            self.games, "Alice", black_opening_distances
+        )
+
+        # Only Cara shares Alice's favourite opening as Black.
+
+        self.assertEqual(
+            result,
+            (SimilarityResult("Cara", 50.0),)
+        )
+
+    # The following test verifies support for an additional metric.
+
+    def test_additional_metric(self):
+
+        """
+        Verifies that a new metric can be supplied without
+        changing the existing ranking function.
+        """
+
+        # The following function compares total game counts.
+
+        def game_count_distances(games, name):
+
+            """
+            Calculates absolute differences in total games played.
+
+            :param games: Game table.
+            :param name: Selected player.
+            :return: Series of game-count distances.
+            """
+
+            appearances = pd.concat([
+                games["white_player"],
+                games["black_player"]
+            ], ignore_index=True)
+
+            counts = appearances.value_counts()
+
+            return (counts - counts.loc[name]).abs()
+
+        # Run the existing ranking function with the additional metric.
+
+        result = most_similar(
+            self.games, "Alice", game_count_distances
+        )
+
+        # The following assertion verifies the complete ranking.
+
+        self.assertEqual(
+            result,
+            (
+                SimilarityResult("Bob", 2.0),
+                SimilarityResult("Cara", 2.0),
+                SimilarityResult("Dan", 2.0)
+            )
+        )
+
+    # The following test verifies tied distances and the ten-player limit.
+
+    def test_ties_and_limit(self):
+
+        """
+        Verifies alphabetical ordering when distances are equal
+        and ensures that only ten players are returned.
+        """
+
+        # The following function provides controlled similarity distances.
+
+        def tied_metric(games, name):
+
+            """
+            Returns equal distances in reverse alphabetical order.
+
+            :param games: Game table.
+            :param name: Selected player.
+            :return: Series of controlled distances.
+            """
+
+            names = [f"P{i:02d}" for i in range(12, 0, -1)]
+
+            return pd.Series(
+                [1.0] * 12 + [0.0],
+                index=names + [name]
+            )
+
+        result = most_similar(self.games, "Alice", tied_metric)
+
+        # The following assertions verify the result limit and tie-breaking.
+
+        self.assertEqual(len(result), 10)
+
+        self.assertEqual(
+            tuple(player.name for player in result),
+            tuple(f"P{i:02d}" for i in range(1, 11))
+        )
+
+    # The following test verifies empty similarity results.
+
+    def test_empty_results(self):
+
+        """
+        Verifies that a selected player with no eligible
+        comparison players receives an empty result.
+        """
+
+        games = pd.DataFrame({
+            "white_player": ["Alice"],
+            "black_player": ["Bob"],
+            "opening": ["Italian Game"],
+            "time_control": ["blitz"]
+        })
+
+        # Alice has never played as Black.
+
+        self.assertEqual(
+            most_similar(games, "Alice", black_opening_distances),
+            ()
+        )
+
+        # Bob is the only player with a Black-opening preference.
+
+        self.assertEqual(
+            most_similar(games, "Bob", black_opening_distances),
+            ()
+        )
+
+    # The following test verifies invalid player selections.
+
+    def test_unknown_player(self):
+
+        """Verifies that errors from either metric are preserved."""
+
+        for metric in (
+            time_format_distances,
+            black_opening_distances
+        ):
+
+            with self.subTest(metric=metric):
+
+                with self.assertRaisesRegex(ValueError, "Unknown player"):
+
+                    most_similar(self.games, "Unknown", metric)
+
+                with self.assertRaisesRegex(ValueError, "Unknown player"):
+
+                    most_similar(self.games.iloc[:0], "Alice", metric)
+
+    # The following test verifies an invalid metric argument.
+
+    def test_invalid_metric(self):
+
+        """Verifies that a non-callable metric is rejected."""
+
+        with self.assertRaisesRegex(ValueError, "callable"):
+
+            most_similar(self.games, "Alice", "time-formats")
+
+    # The following test verifies malformed similarity distances.
+
+    def test_invalid_distances(self):
+
+        """Verifies that invalid metric results are rejected."""
+
+        invalid_results = (
+            [1.0, 2.0],
+            pd.Series([-1.0], index=["Bob"]),
+            pd.Series([float("nan")], index=["Bob"]),
+            pd.Series([float("inf")], index=["Bob"]),
+            pd.Series(["invalid"], index=["Bob"]),
+            pd.Series([True], index=["Bob"]),
+            pd.Series([1 + 2j], index=["Bob"]),
+            pd.Series([1.0, 2.0], index=["Bob", "Bob"]),
+            pd.Series([1.0], index=[None])
+        )
+
+        for invalid in invalid_results:
+
+            with self.subTest(result=invalid):
+
+                with self.assertRaises(ValueError):
+
+                    most_similar(
+                        self.games,
+                        "Alice",
+                        lambda games, name: invalid
+                    )
+
+    # The following test verifies preservation of the original data.
+
+    def test_ranking_no_mutation(self):
+
+        """Verifies that ranking does not modify its source data."""
+
+        original = self.games.copy(deep=True)
+
+        # Run both required similarity operations.
+
+        most_similar(
+            self.games, "Alice", time_format_distances
+        )
+
+        most_similar(
+            self.games, "Alice", black_opening_distances
+        )
+
+        # The following assertion verifies that the source remains unchanged.
+
+        assert_frame_equal(self.games, original)
+
 

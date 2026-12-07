@@ -3,10 +3,12 @@ The following module is responsible for calculating the
 similarity between chess players using different metrics.
 """
 
+from collections.abc import Callable
+
 import pandas as pd
 
+from .models import SimilarityResult
 from .validation import TIME_CONTROLS
-
 
 # The following function calculates each player's time-format preferences.
 
@@ -263,4 +265,86 @@ def black_opening_distances(games: pd.DataFrame,
     return (
         eligible["percentage"] - target_percentage
     ).abs().rename("distance")
+
+
+# The following function identifies the ten most similar players.
+
+def most_similar(
+        games: pd.DataFrame,
+        name: str,
+        metric: Callable[[pd.DataFrame, str], pd.Series]
+) -> tuple[SimilarityResult, ...]:
+
+    """
+    Identifies the ten most similar players using the supplied
+    similarity metric.
+
+    The metric must return a Series indexed by unique player names,
+    containing finite non-negative distances for eligible players.
+
+    :param games: Validated processed game table.
+    :param name: Name of the selected player.
+    :param metric: Function used to calculate similarity distances.
+    :return: Tuple of up to ten similarity results ordered by distance.
+    :raises ValueError: If the selected metric or its results are invalid,
+                        or the metric rejects the selected player.
+    """
+
+    # The following condition checks whether a metric function was supplied.
+
+    if not callable(metric):
+        raise ValueError("Similarity metric must be a callable function.")
+
+    # The following operation calculates distances using the supplied metric.
+
+    distances = metric(games, name)
+
+    # Check whether the metric returned a valid Series.
+
+    if not isinstance(distances, pd.Series):
+        raise ValueError("Similarity metric must return a pandas Series.")
+
+    if not distances.index.is_unique or distances.index.hasnans:
+        raise ValueError("Similarity metric must return unique player names.")
+
+    # Return an empty result if no eligible distances are available.
+
+    if distances.empty:
+        return ()
+
+    # The following condition validates the calculated distances.
+
+    if (
+        not pd.api.types.is_numeric_dtype(distances.dtype)
+        or pd.api.types.is_bool_dtype(distances.dtype)
+        or pd.api.types.is_complex_dtype(distances.dtype)
+        or distances.isna().any()
+        or distances.lt(0).any()
+        or distances.eq(float("inf")).any()
+    ):
+        raise ValueError(
+            "Similarity distances must be finite non-negative numbers."
+        )
+
+    # Remove the selected player from their own similarity results.
+
+    candidates = distances.drop(index=name, errors="ignore")
+
+    # The following operations rank players by distance,
+    # using alphabetical order to resolve equal distances.
+
+    ranked = candidates.sort_index().sort_values(
+        kind="stable"
+    ).head(10)
+
+    # Convert the ranked players into immutable similarity results.
+
+    return tuple(
+        SimilarityResult(
+            name=str(player),
+            distance=float(distance)
+        )
+        for player, distance in ranked.items()
+    )
+
 
