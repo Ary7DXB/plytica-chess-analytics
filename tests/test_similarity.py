@@ -14,6 +14,10 @@ from chess_analytics.similarity import (
     time_format_distances
 )
 
+from chess_analytics.similarity import (
+    black_opening_preferences,
+    black_opening_distances
+)
 
 # The following class verifies time-format similarity.
 
@@ -230,3 +234,259 @@ class TimeFormatSimilarityTests(unittest.TestCase):
         # The following assertion verifies that the source remains unchanged.
 
         assert_frame_equal(self.games, original)
+
+# The following class verifies Black-opening similarity.
+
+class BlackOpeningSimilarityTests(unittest.TestCase):
+
+    """Verifies favourite openings and eligible similarity distances."""
+
+    # The following method prepares a small dataset for testing.
+
+    def setUp(self):
+
+        """
+        Prepares games containing repeated Black players,
+        different favourite openings and tied opening counts.
+        """
+
+        self.games = pd.DataFrame({
+            "white_player": ["Eve"] * 11 + ["Alice"],
+            "black_player": [
+                "Alice", "Alice", "Alice", "Alice",
+                "Bob", "Bob", "Bob",
+                "Cara", "Cara",
+                "Dan", "Dan",
+                "Eli"
+            ],
+            "opening": [
+                "Sicilian Defense",
+                "Sicilian Defense",
+                "Sicilian Defense",
+                "French Defense",
+                "Sicilian Defense",
+                "Sicilian Defense",
+                "French Defense",
+                "French Defense",
+                "French Defense",
+                "Sicilian Defense",
+                "French Defense",
+                "Sicilian Defense"
+            ]
+        })
+
+    # The following test verifies the favourite opening percentages.
+
+    def test_preferences(self):
+
+        """
+        Verifies that percentages are calculated using only
+        games played as Black.
+        """
+
+        result = black_opening_preferences(self.games)
+
+        # The following assertions verify the available Black players.
+
+        self.assertEqual(
+            list(result.index),
+            ["Alice", "Bob", "Cara", "Dan", "Eli"]
+        )
+
+        # Verify the favourite openings and percentages.
+
+        self.assertEqual(
+            result.loc["Alice", "favourite_opening"],
+            "Sicilian Defense"
+        )
+
+        self.assertAlmostEqual(
+            result.loc["Alice", "percentage"], 75.0
+        )
+
+        self.assertAlmostEqual(
+            result.loc["Bob", "percentage"], 200 / 3
+        )
+
+        self.assertAlmostEqual(
+            result.loc["Cara", "percentage"], 100.0
+        )
+
+        self.assertAlmostEqual(
+            result.loc["Eli", "percentage"], 100.0
+        )
+
+        # Verify that a player appearing only as White is excluded.
+
+        self.assertNotIn("Eve", result.index)
+
+    # The following test verifies eligible similarity distances.
+
+    def test_distances(self):
+
+        """
+        Verifies that only players sharing the same favourite
+        opening are compared using absolute percentage differences.
+        """
+
+        result = black_opening_distances(self.games, "Alice")
+
+        # The following assertions verify the eligible player names.
+
+        self.assertEqual(
+            set(result.index),
+            {"Alice", "Bob", "Eli"}
+        )
+
+        # Verify the independently calculated distances.
+
+        self.assertAlmostEqual(result.loc["Alice"], 0.0)
+        self.assertAlmostEqual(result.loc["Bob"], 75 - 200 / 3)
+        self.assertAlmostEqual(result.loc["Eli"], 25.0)
+
+        self.assertNotIn("Cara", result.index)
+        self.assertNotIn("Dan", result.index)
+
+    # The following test verifies tied favourite openings.
+
+    def test_tied_openings(self):
+
+        """
+        Verifies that openings with equal counts are selected
+        alphabetically, independently of source order.
+        """
+
+        result = black_opening_preferences(self.games)
+
+        reversed_result = black_opening_preferences(
+            self.games.iloc[::-1]
+        )
+
+        # Verify that French Defense wins the alphabetical tie.
+
+        self.assertEqual(
+            result.loc["Dan", "favourite_opening"],
+            "French Defense"
+        )
+
+        self.assertAlmostEqual(
+            result.loc["Dan", "percentage"], 50.0
+        )
+
+        # The following assertion verifies deterministic preferences.
+
+        assert_frame_equal(result, reversed_result)
+
+    # The following test verifies a player with no Black games.
+
+    def test_no_black_games(self):
+
+        """Verifies that a known White-only player has no distances."""
+
+        result = black_opening_distances(self.games, "Eve")
+
+        self.assertTrue(result.empty)
+        self.assertEqual(result.name, "distance")
+
+    # The following test verifies unknown player selections.
+
+    def test_unknown_player(self):
+
+        """Verifies that unknown or invalid player names are rejected."""
+
+        for name in ("Unknown", "", None, "alice"):
+
+            with self.subTest(name=name):
+
+                with self.assertRaisesRegex(ValueError, "Unknown player"):
+
+                    black_opening_distances(self.games, name)
+
+    # The following test verifies empty dataset behaviour.
+
+    def test_empty(self):
+
+        """Verifies that empty datasets are handled correctly."""
+
+        games = self.games.iloc[:0]
+
+        result = black_opening_preferences(games)
+
+        self.assertTrue(result.empty)
+
+        self.assertEqual(
+            list(result.columns),
+            ["favourite_opening", "percentage"]
+        )
+
+        with self.assertRaisesRegex(ValueError, "Unknown player"):
+
+            black_opening_distances(games, "Alice")
+
+    # The following test verifies missing required columns.
+
+    def test_missing_columns(self):
+
+        """Verifies that missing analysis columns are rejected."""
+
+        for column in ("white_player", "black_player", "opening"):
+
+            with self.subTest(column=column):
+
+                with self.assertRaises(ValueError):
+
+                    black_opening_distances(
+                        self.games.drop(columns=column),
+                        "Alice"
+                    )
+
+        with self.assertRaises(ValueError):
+
+            black_opening_preferences(
+                self.games.drop(columns="opening")
+            )
+
+    # The following test verifies a single eligible player.
+
+    def test_single_eligible_player(self):
+
+        """
+        Verifies that no unrelated player is included when
+        the selected player has a unique favourite opening.
+        """
+
+        games = pd.DataFrame({
+            "white_player": ["Eve", "Eve"],
+            "black_player": ["Alice", "Bob"],
+            "opening": ["French Defense", "Sicilian Defense"]
+        })
+
+        result = black_opening_distances(games, "Alice")
+
+        self.assertEqual(list(result.index), ["Alice"])
+        self.assertAlmostEqual(result.loc["Alice"], 0.0)
+
+    # The following test verifies preservation of the original dataset.
+
+    def test_no_mutation(self):
+
+        """Verifies that Black-opening analysis leaves its input unchanged."""
+
+        # Retain a copy of the original game table.
+
+        original = self.games.copy(deep=True)
+
+        # Perform both Black-opening analysis operations.
+
+        preferences = black_opening_preferences(self.games)
+        distances = black_opening_distances(self.games, "Alice")
+
+        # Modify the returned results to verify their independence.
+
+        preferences.loc["Alice", "percentage"] = 0.0
+        distances.loc["Alice"] = 100.0
+
+        # The following assertion verifies that the source remains unchanged.
+
+        assert_frame_equal(self.games, original)
+
