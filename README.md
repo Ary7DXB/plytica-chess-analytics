@@ -170,8 +170,8 @@ Large raw and processed datasets are excluded from the GitHub repository.
 - [x] Complete shared project foundation
 - [x] Implement core data preprocessing
 - [x] Implement core opening popularity analysis
-- [ ] Implement most improved players analysis
-- [ ] Implement both player similarity metrics
+- [x] Implement most improved players analysis
+- [x] Implement both player similarity metrics
 - [ ] Complete the command-line interface
 - [ ] Complete the graphical user interface
 - [ ] Complete testing and error handling
