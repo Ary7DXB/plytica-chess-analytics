@@ -1,0 +1,4 @@
+white_player,black_player,white_pre_rating,black_pre_rating,white_post_rating,black_post_rating,game_rating,opening,time_control,timestamp
+Alice,Bob,1500,1601,1508,1593,1550.5,Englund Gambit,blitz,2026-01-01 14:30:00+00:00
+Carol,Alice,1500,1601,1508,1593,1550.5,Sicilian Defense,bullet,2026-01-01 14:30:00+00:00
+Alice,Dan,1500,1601,1508,1593,1550.5,French Defense,rapid,2026-01-01 14:30:00+00:00
