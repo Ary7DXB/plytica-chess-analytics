@@ -18,7 +18,7 @@ The application analyses game metadata rather than individual chess moves. All r
 
 ## Demonstrated dataset
 
-The included real-world demonstration dataset was derived from the [Lichess Open Database](https://database.lichess.org/).
+The included real-world demonstration dataset that was derived from the [Lichess Open Database](https://database.lichess.org/).
 
 | Metric | Observed value |
 | --- | ---: |
